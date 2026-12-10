@@ -114,6 +114,21 @@ INPUTS = [
     Input("wf_ngcc_dry", 2, "gal/MWh", "Natural gas combined cycle, dry cooling", "Macknick2012", "Table 2"),
     Input("wf_pv", 1, "gal/MWh", "Utility-scale PV (washing)", "Macknick2012", "Table 1"),
     Input("wf_wind", 0, "gal/MWh", "Wind", "Macknick2012", "Table 1"),
+    # ---- Lei et al. (2025): life-cycle water consumption factors (upstream + point of generation) ----
+    # Table S4.1 prints no unit; values match L/kWh (= m³/MWh): gas 0.96 at the plant vs Macknick's 0.78 L/kWh.
+    Input("wcf_geothermal", 11.09, "L/kWh", "Geothermal, upstream + at plant (highest U.S. WCF)", "Lei2025", "SI Table S4.1"),
+    Input("wcf_hydro", 6.8, "L/kWh", "Hydropower, reservoir evaporation (listed as upstream)", "Lei2025", "SI Table S4.1"),
+    Input("wcf_coal", 2.2, "L/kWh", "Coal, upstream + at plant", "Lei2025", "SI Table S4.1"),
+    Input("wcf_gas", 1.17, "L/kWh", "Natural gas, upstream + at plant", "Lei2025", "SI Table S4.1"),
+    Input("wcf_pv", 0.034, "L/kWh", "Solar PV, upstream + at plant", "Lei2025", "SI Table S4.1"),
+    Input("wcf_wind", 0.0148, "L/kWh", "Wind, upstream + at plant (lowest U.S. WCF)", "Lei2025", "SI Table S4.1"),
+    # ---- A local case ----
+    Input("dalles_2021", 355.1e6, "gal/yr", "Google data centers, The Dalles, Oregon, 2021 (city records)",
+          "DCD2022", "article; also Lei2025 §1 (\"355 million gallons\")"),
+    Input("dalles_share", 0.29, "fraction", "Share of The Dalles city water consumption, 2021", "DCD2022",
+          "article; also Lei2025 §1 (\"29%\")"),
+    Input("hydro_gen_2023", 245.002, "TWh", "U.S. conventional hydro generation, 2023", "EIA_EPA_1_2", "Table 1.2"),
+    Input("gen_2023", 4183.270, "TWh", "U.S. utility-scale net generation, 2023", "EIA_EPA_1_2", "Table 1.2"),
 ]
 V = {i.key: i.value for i in INPUTS}
 
@@ -127,13 +142,24 @@ INPUTS.append(Input(
 ))
 V["grid_water_avg"] = GRID_WATER_L_PER_KWH
 
-GRID_PRESETS = {  # L/kWh, from Macknick et al. (2012) medians
+HYDRO_ADD_L_PER_KWH = V["wcf_hydro"] * V["hydro_gen_2023"] / V["gen_2023"]
+INPUTS.append(Input(
+    "grid_water_hydro_add", HYDRO_ADD_L_PER_KWH, "L/kWh",
+    "Added to the U.S. average if hydropower reservoir evaporation is counted (2023 hydro share)",
+    "Lei2025 + EIA_EPA_1_2", "derived", derived=True, note="6.8 L/kWh × 245.0 TWh ÷ 4,183.3 TWh",
+))
+V["grid_water_hydro_add"] = HYDRO_ADD_L_PER_KWH
+
+GRID_PRESETS = {  # L/kWh. Plant-only medians from Macknick et al. (2012); life-cycle values from Lei et al. (2025)
     "U.S. average, thermoelectric cooling only (USGS/EIA 2015)": GRID_WATER_L_PER_KWH,
     "Coal, cooling tower": V["wf_coal_tower"] * GAL_TO_L / 1000,
     "Nuclear, cooling tower": V["wf_nuclear_tower"] * GAL_TO_L / 1000,
     "Gas combined cycle, cooling tower": V["wf_ngcc_tower"] * GAL_TO_L / 1000,
     "Gas combined cycle, dry cooling": V["wf_ngcc_dry"] * GAL_TO_L / 1000,
+    "U.S. average incl. hydropower reservoirs": GRID_WATER_L_PER_KWH + HYDRO_ADD_L_PER_KWH,
     "Wind or solar PV": V["wf_pv"] * GAL_TO_L / 1000,
+    "Geothermal, life cycle (Lei et al. 2025)": V["wcf_geothermal"],
+    "Hydropower, reservoir evaporation (Lei et al. 2025)": V["wcf_hydro"],
 }
 
 REFERENCES = {
@@ -168,6 +194,13 @@ REFERENCES = {
     "GCSAA2025": ("GCSAA (2025, Dec 30). Golf courses reduce water usage by 31 percent, according to national survey.",
                   "https://www.gcsaa.org/who-we-are/media/news/2025/12/30/"
                   "golf-courses-reduce-water-usage-by-31-percent-according-to-national-survey"),
+    "Lei2025": ("Lei, N., Lu, J., Shehabi, A., & Masanet, E. (2025). The water use of data center workloads: A review "
+                "and assessment of key determinants. Resources, Conservation & Recycling (2025), 108310.",
+                "https://doi.org/10.1016/j.resconrec.2025.108310"),
+    "DCD2022": ("Moss, S. (2022, Dec 19). We now know how much water Google's Oregon data centers use after city drops "
+                "lawsuit against journalists. Data Center Dynamics (reporting city records obtained by The Oregonian).",
+                "https://www.datacenterdynamics.com/en/news/we-now-know-how-much-water-googles-oregon-data-centers-use-"
+                "after-city-drops-lawsuit-against-journalists/"),
     "Macknick2012": ("Macknick, J., Newmark, R., Heath, G., & Hallett, K. C. (2012). Operational water consumption and "
                      "withdrawal factors for electricity generating technologies: a review of existing literature. "
                      "Environmental Research Letters 7: 045802.", "https://doi.org/10.1088/1748-9326/7/4/045802"),
@@ -185,10 +218,15 @@ def litres_to_bgal_d(litres_per_year: float) -> float:
     return litres_per_year / BGAL_D_TO_L_YR
 
 
-def facility(avg_mw: float, wue_l_kwh: float, grid_l_kwh: float) -> dict:
-    """One data center drawing `avg_mw` on average (all load: IT + cooling)."""
+def facility(avg_mw: float, wue_l_kwh: float, grid_l_kwh: float, pue: float = 1.0) -> dict:
+    """One data center drawing `avg_mw` on average (all load: IT + cooling).
+
+    WUE-site is defined per kWh of IT electricity (Green Grid; Lei et al. 2025, §1), so on-site water is
+    WUE × total ÷ PUE. pue=1.0 applies WUE to all electricity, which is how LBNL's fleet figures relate
+    (66 billion L ÷ 176 TWh = 0.375 L/kWh vs a stated WUE of 0.36), and is the upper bound.
+    """
     kwh = avg_mw * 1e3 * HOURS_PER_YEAR
-    onsite_l = kwh * wue_l_kwh
+    onsite_l = kwh / pue * wue_l_kwh
     grid_l = kwh * grid_l_kwh
     golf_l = V["golf_af_2020"] / V["golf_facilities_2020"] * ACRE_FT_TO_GAL * GAL_TO_L
     return {
@@ -241,6 +279,10 @@ def national_summary() -> dict:
         "dc_water_2028_direct_high_bl": w28_hi / 1e9,
         "dc_water_2028_direct_high_bgal_d": litres_to_bgal_d(w28_hi),
         "dc_water_2028_indirect_high_bgal_d": litres_to_bgal_d(V["dc_2028_high"] * 1e9 * GRID_WATER_L_PER_KWH),
+        "grid_water_with_hydro": GRID_WATER_L_PER_KWH + HYDRO_ADD_L_PER_KWH,
+        "dc_water_indirect_hydro_bgal_d": litres_to_bgal_d(V["dc_2023"] * 1e9 * (GRID_WATER_L_PER_KWH + HYDRO_ADD_L_PER_KWH)),
+        "dalles_vs_us_dc": V["dalles_2021"] / (V["dcw_2023"] / GAL_TO_L),
+        "dalles_golf_courses": V["dalles_2021"] / (V["golf_af_2020"] / V["golf_facilities_2020"] * ACRE_FT_TO_GAL),
         "dc_world_share_us_twh": V["dc_world_2024"] * V["dc_us_share_world_2024"],
     }
 

@@ -38,6 +38,22 @@ def test_facility_100mw():
     assert abs(r["onsite_mgal"] - 83.37) < 0.1
 
 
+def test_hydro_adds_about_0_4():
+    # 6.8 L/kWh × 245.0 / 4,183.3 TWh
+    assert abs(DC.HYDRO_ADD_L_PER_KWH - 0.398) < 0.002
+
+
+def test_grid_average_inside_lee_thermo_range():
+    # Lei et al. (2025, §1) quote Lee et al. (2018): thermoelectric 0.18–2.0 L/kWh.
+    assert 0.18 <= DC.GRID_WATER_L_PER_KWH <= 2.0
+
+
+def test_pue_divides_onsite_water():
+    a = DC.facility(100, 0.36, 0.0, pue=1.0)
+    b = DC.facility(100, 0.36, 0.0, pue=1.5)
+    assert abs(a["onsite_mgal"] / b["onsite_mgal"] - 1.5) < 1e-9
+
+
 def test_every_input_has_a_source():
     for i in DC.INPUTS:
         assert i.where and (i.derived or i.source in DC.REFERENCES), i.key

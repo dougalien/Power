@@ -84,13 +84,18 @@ sfig = go.Figure(go.Bar(
     marker_color=brand.SLATE, text=[f"{V[f'dc_share_{k}'] * 100:.1f}%" for _, k in states],
     textposition="outside", cliponaxis=False, hovertemplate="%{y}: %{text}<extra></extra>",
 ))
-sfig.add_vline(x=S["dc_share_2023"] * 100, line_color=brand.RUST, line_dash="dot",
-               annotation_text=f"U.S. average {p(S['dc_share_2023'])}", annotation_position="bottom right")
+sfig.add_vline(x=S["dc_share_2023"] * 100, line_color=brand.RUST, line_dash="dot")
+sfig.add_annotation(x=S["dc_share_2023"] * 100, y=1.0, yref="paper", yanchor="bottom", xanchor="left", showarrow=False,
+                    text=f"U.S. average {p(S['dc_share_2023'])}", font=dict(color=brand.RUST))
 sfig.update_layout(height=340, margin=dict(l=10, r=50, t=30, b=30), xaxis_title="% of state electricity, 2023",
                    yaxis=dict(autorange="reversed"), showlegend=False)
 st.plotly_chart(sfig, width="stretch")
 st.caption("EPRI (2024), Table 2. A national average of about 4% hides places where data centers are a quarter of all "
            "electricity use, and many states where they are a few percent.")
+st.info(f"**Water is local too.** Google's data centers in The Dalles, Oregon, used {V['dalles_2021'] / 1e6:.0f} million "
+        f"gallons in 2021, {V['dalles_share']:.0%} of the city's water (city records reported by The Oregonian; "
+        f"cited by Lei et al. 2025). That is only {p(S['dalles_vs_us_dc'])} of all U.S. data center on-site water in 2023, "
+        f"and about {S['dalles_golf_courses']:.0f} average golf courses, but it is large for one small city.")
 
 # ---------------------------------------------------------------- 3. water nationally
 st.header("3. Water: the national picture")
@@ -143,7 +148,10 @@ wue = {"U.S. average, 2023 (0.36)": V["wue_2023"], "Projected U.S. average after
 if wue is None:
     wue = st.number_input("WUE (L/kWh)", 0.0, 5.0, 0.36, step=0.05)
 grid = st.selectbox("Power plants serving it", list(DC.GRID_PRESETS))
-r = DC.facility(mw, wue, DC.GRID_PRESETS[grid])
+pue = st.slider("PUE (total electricity ÷ IT electricity)", 1.0, 2.0, 1.0, step=0.05,
+                help="WUE is defined per kWh of IT electricity, so on-site water = WUE × total ÷ PUE. "
+                     "1.0 applies WUE to all electricity, which matches LBNL's national totals and is the upper bound.")
+r = DC.facility(mw, wue, DC.GRID_PRESETS[grid], pue)
 
 c1, c2, c3 = st.columns(3)
 c1.metric("Electricity (GWh/yr)", f"{r['gwh']:,.0f}")
@@ -154,7 +162,7 @@ st.markdown(f"That is the electricity of about **{r['homes']:,.0f} homes**. On-s
             f"**{r['total_golf']:.1f}**.")
 st.caption("A golf course here is the 2020 U.S. average: 1,686,269 acre-feet over 14,145 facilities, about "
            f"{V['golf_af_2020'] / V['golf_facilities_2020']:.0f} acre-feet each (GCSAA 2022). Power-plant water per MWh is the "
-           "median from Macknick et al. (2012). Whether this much water matters depends on the local supply: the same "
+           "median from Macknick et al. (2012), or the life-cycle value from Lei et al. (2025) where named. Whether this much water matters depends on the local supply: the same "
            "volume is small beside a large river and large in a stressed desert basin.")
 
 with st.expander("Every input, with its source"):
@@ -168,7 +176,9 @@ st.markdown(
     "- **Carbon.** Emissions depend on the grid mix; this page covers electricity and water only.\n"
     "- **Water stress.** The volumes are national or per-facility. Whether a volume matters depends on the local basin.\n"
     "- **Manufacturing.** Chip fabrication and building construction use water and energy not counted here.\n"
-    "- **Hydropower evaporation**, which is large but disputed, is left out of the power-plant water figure.\n"
+    f"- **Hydropower evaporation** is left out of the U.S. average power-plant figure. Counting it at Lei et al.'s "
+    f"6.8 L/kWh adds {V['grid_water_hydro_add']:.2f} L/kWh (pick that option in step 4).\n"
+    "- **Upstream water** (mining and processing fuel) is left out of the plant-only values; Lei et al. (2025) include it.\n"
     "- **Year mismatch.** National water use is from 2015; data center figures are for 2023."
 )
 st.header("Sources")
