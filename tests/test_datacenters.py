@@ -73,6 +73,19 @@ def test_usbr_cut_implies_apportionment():
     assert 2.7e6 < DC.V["az_cut_2026"] / 0.18 < 2.9e6
 
 
+def test_carbon_two_ways_agree():
+    c = DC.climate_summary()
+    # eGRID 767.2 lb/MWh and EIA 0.81 lb/kWh should give 176 TWh within 6% of each other
+    assert abs(c["dc_co2_mt_eia"] / c["dc_co2_mt_egrid"] - 1) < 0.06
+    assert 60 < c["dc_co2_mt_egrid"] < 63
+
+
+def test_et_rise_on_southwest_course():
+    c = DC.climate_summary()
+    # 135 mm = 0.443 ft × 91.4 acres = 40.5 af
+    assert abs(c["sw_course_et_rise_af_low"] - 40.48) < 0.05
+
+
 def test_every_input_has_a_source():
     for i in DC.INPUTS:
         assert i.where and (i.derived or i.source in DC.REFERENCES), i.key

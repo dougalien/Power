@@ -401,6 +401,102 @@ def state_case(state: str, avg_mw: float = 100, wue: float = 0.36, pue: float = 
         "net_import_twh": (d["sales_mwh"] - d["gen_mwh"]) / 1e6,
     }
 
+# ---------------- carbon, evapotranspiration and a warming climate ----------------
+CLIMATE = [
+    Input("co2_us_lb_mwh", 767.2, "lb CO2/MWh", "U.S. total output CO2 rate, 2023", "eGRID2023", "Table 3"),
+    Input("co2_ia_lb_mwh", 630.2, "lb CO2/MWh", "Iowa total output CO2 rate, 2023", "eGRID2023", "Table 3"),
+    Input("co2_az_lb_mwh", 686.7, "lb CO2/MWh", "Arizona total output CO2 rate, 2023", "eGRID2023", "Table 3"),
+    Input("co2_va_lb_mwh", 536.9, "lb CO2/MWh", "Virginia total output CO2 rate, 2023", "eGRID2023", "Table 3"),
+    Input("co2_us_eia_lb_kwh", 0.81, "lb CO2/kWh", "U.S. average CO2 per kWh generated, 2023 (1,532 MMmt / 4,183 TWh)",
+          "EIA_FAQ74", "FAQ answer"),
+    Input("co2_power_2023", 1425, "Mt CO2", "U.S. electric power sector CO2, 2023", "EIA2024co2", "Today in Energy"),
+    Input("co2_us_total_2025", 4904, "Mt CO2", "U.S. energy-related CO2, 2025 (preliminary)", "EIA_FAQ75", "FAQ answer"),
+    Input("co2_res_2025", 886, "Mt CO2", "U.S. residential sector CO2 incl. electricity, 2025 (preliminary)",
+          "EIA_FAQ75", "FAQ answer"),
+    # Golf water by agronomic region, 2020 medians (GCSAA 2022, Table 2): the golf-course unit depends on ET.
+    Input("golf_med_us", 66.3, "acre-ft/facility", "Median applied water per golf facility, U.S., 2020", "GCSAA2022", "Table 2"),
+    Input("golf_med_sw", 375.7, "acre-ft/facility", "Median per facility, Southwest region", "GCSAA2022", "Table 2"),
+    Input("golf_med_nc", 40.5, "acre-ft/facility", "Median per facility, North Central region", "GCSAA2022", "Table 2"),
+    Input("golf_med_ne", 29.0, "acre-ft/facility", "Median per facility, Northeast region", "GCSAA2022", "Table 2"),
+    Input("golf_acre_sw", 4.18, "acre-ft/acre", "Median applied water per irrigated acre, Southwest", "GCSAA2022", "Table 2"),
+    Input("golf_acre_ne", 0.64, "acre-ft/acre", "Median per irrigated acre, Northeast", "GCSAA2022", "Table 2"),
+    Input("golf_acre_nc", 0.77, "acre-ft/acre", "Median per irrigated acre, North Central", "GCSAA2022", "Table 2"),
+    Input("golf_irr_acres_sw", 91.4, "acres", "Median irrigated acres per facility, Southwest", "GCSAA2022", "regional sections"),
+    # Warming
+    Input("eto_rise_low_mm", 135, "mm", "Rise in reference ET, Rio Grande region, 1980–2020, low", "Albano2022", "Abstract"),
+    Input("eto_rise_high_mm", 235, "mm", "Rise in reference ET, Rio Grande region, 1980–2020, high", "Albano2022", "Abstract"),
+    Input("eto_temp_share", 0.57, "fraction", "Share of observed ETo trends contributed by temperature (average)",
+          "Albano2022", "Abstract"),
+    Input("colorado_per_degC", 0.093, "fraction/°C", "Loss of mean annual Colorado River flow per °C of warming",
+          "MillyDunne2020", "Abstract"),
+    Input("thermo_summer_cap_low", 0.044, "fraction", "Summer-average U.S. thermoelectric capacity loss, 2031–2060, low",
+          "vanVliet2012", "Abstract"),
+    Input("thermo_summer_cap_high", 0.16, "fraction", "Summer-average U.S. thermoelectric capacity loss, 2031–2060, high",
+          "vanVliet2012", "Abstract"),
+]
+INPUTS.extend(CLIMATE)
+V.update({i.key: i.value for i in CLIMATE})
+STATES["Iowa"]["co2"], STATES["Arizona"]["co2"], STATES["Virginia"]["co2"] = (
+    V["co2_ia_lb_mwh"], V["co2_az_lb_mwh"], V["co2_va_lb_mwh"])
+# GCSAA does not publish its state-to-region list in the sources read. Arizona -> Southwest is inferred from GCSAA
+# placing the Sonoran Desert there; Iowa -> North Central from GCSAA placing Nebraska and Michigan there. Virginia's
+# region could not be confirmed, so it uses the U.S. median.
+STATES["Iowa"]["golf"], STATES["Arizona"]["golf"], STATES["Virginia"]["golf"] = (
+    V["golf_med_nc"], V["golf_med_sw"], V["golf_med_us"])
+STATES["Iowa"]["golf_region"], STATES["Arizona"]["golf_region"], STATES["Virginia"]["golf_region"] = (
+    "North Central (inferred)", "Southwest (inferred)", "U.S. median")
+
+REFERENCES.update({
+    "EIA_FAQ74": ("U.S. EIA. FAQ: How much carbon dioxide is produced per kilowatthour of U.S. electricity generation?",
+                  "https://www.eia.gov/tools/faqs/faq.php?id=74&t=11"),
+    "EIA_FAQ75": ("U.S. EIA. FAQ: What are U.S. energy-related carbon dioxide emissions by source and sector?",
+                  "https://www.eia.gov/tools/faqs/faq.php?id=75&t=11"),
+    "EIA2024co2": ("U.S. EIA (2024, Apr 29). U.S. energy-related CO2 emissions decreased by 3% in 2023. Today in Energy.",
+                   "https://www.eia.gov/todayinenergy/detail.php?id=61928"),
+    "Albano2022": ("Albano, C. M., Abatzoglou, J. T., McEvoy, D. J., Huntington, J. L., Morton, C. G., Dettinger, M. D., "
+                   "& Ott, T. J. (2022). A multidataset assessment of climatic drivers and uncertainties of recent trends "
+                   "in evaporative demand across the continental United States. J. Hydrometeorology 23(4): 505–519.",
+                   "https://doi.org/10.1175/JHM-D-21-0163.1"),
+    "MillyDunne2020": ("Milly, P. C. D., & Dunne, K. A. (2020). Colorado River flow dwindles as warming-driven loss of "
+                       "reflective snow energizes evaporation. Science 367: 1252–1255.",
+                       "https://doi.org/10.1126/science.aay9187"),
+    "vanVliet2012": ("van Vliet, M. T. H., Yearsley, J. R., Ludwig, F., Vögele, S., Lettenmaier, D. P., & Kabat, P. (2012). "
+                     "Vulnerability of US and European electricity supply to climate change. Nature Climate Change 2: "
+                     "676–681.", "https://doi.org/10.1038/nclimate1546"),
+})
+
+LB_TO_T = 0.45359237e-3  # metric tonnes per pound
+MM_TO_FT = 1 / 304.8
+
+
+def co2_tonnes(mwh: float, lb_per_mwh: float) -> float:
+    return mwh * lb_per_mwh * LB_TO_T
+
+
+def climate_summary(avg_mw: float = 100, wue: float = 0.36, pue: float = 1.0) -> dict:
+    dc_mwh = V["dc_2023"] * 1e6
+    fac_mwh = avg_mw * HOURS_PER_YEAR
+    onsite_af = facility(avg_mw, wue, 0.0, pue)["onsite_mgal"] * 1e6 / ACRE_FT_TO_GAL
+    # Extra reference ET on one Southwest course, if irrigation tracked ETo one-for-one (upper bound)
+    et_lo = V["eto_rise_low_mm"] * MM_TO_FT * V["golf_irr_acres_sw"]
+    et_hi = V["eto_rise_high_mm"] * MM_TO_FT * V["golf_irr_acres_sw"]
+    out = {
+        "dc_co2_mt_egrid": co2_tonnes(dc_mwh, V["co2_us_lb_mwh"]) / 1e6,
+        "dc_co2_mt_eia": dc_mwh * 1e3 * V["co2_us_eia_lb_kwh"] * LB_TO_T / 1e6,
+        "fac_co2_us_kt": co2_tonnes(fac_mwh, V["co2_us_lb_mwh"]) / 1e3,
+        "onsite_af": onsite_af,
+        "sw_course_et_rise_af_low": et_lo, "sw_course_et_rise_af_high": et_hi,
+        "sw_course_et_rise_share_low": et_lo / V["golf_med_sw"], "sw_course_et_rise_share_high": et_hi / V["golf_med_sw"],
+        "golf_sw_vs_ne_per_acre": V["golf_acre_sw"] / V["golf_acre_ne"],
+        "colorado_loss_1c": V["colorado_per_degC"], "colorado_loss_2c": 1 - (1 - V["colorado_per_degC"]) ** 2,
+    }
+    out["dc_co2_share_power"] = out["dc_co2_mt_egrid"] / V["co2_power_2023"]
+    out["dc_co2_share_total"] = out["dc_co2_mt_egrid"] / V["co2_us_total_2025"]
+    for stn, d in STATES.items():
+        out[f"fac_co2_{stn}_kt"] = co2_tonnes(fac_mwh, d["co2"]) / 1e3
+        out[f"fac_golf_{stn}"] = onsite_af / d["golf"]
+    return out
+
 
 if __name__ == "__main__":
     for k, v in national_summary().items():
