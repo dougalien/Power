@@ -165,6 +165,41 @@ st.caption("A golf course here is the 2020 U.S. average: 1,686,269 acre-feet ove
            "median from Macknick et al. (2012), or the life-cycle value from Lei et al. (2025) where named. Whether this much water matters depends on the local supply: the same "
            "volume is small beside a large river and large in a stressed desert basin.")
 
+st.header("5. Same facility, three places")
+st.markdown("The facility from step 4 (with the WUE and PUE chosen there), placed in central Iowa, the Phoenix area "
+            "and northern Virginia. Each state's power plants are its 2023 in-state mix (EPA eGRID); thermal plants "
+            "are assumed to use cooling towers.")
+cases = {stn: DC.state_case(stn, mw, wue, pue) for stn in DC.STATES}
+st.dataframe(pd.DataFrame({
+    "": ["Data centers' share of state electricity (2023)", "This facility's share of state retail sales (2024)",
+         "Wind + solar share of in-state generation", "Power-plant water, L/kWh",
+         "Power-plant water, freshwater only, L/kWh", "On-site water, acre-feet/yr",
+         "Total water incl. power plants, acre-feet/yr", "State's data centers, total water, acre-feet/yr (approx.)"],
+    **{stn: [f"{DC.STATES[stn]['dc_share']:.1%}", f"{c['facility_share_of_sales']:.2%}", f"{c['low_water_share']:.0%}",
+             f"{c['grid_l_kwh']:.2f}", f"{c['grid_l_kwh_fresh']:.2f}", f"{c['facility_onsite_af']:,.0f}",
+             f"{c['facility_total_af']:,.0f}", f"{c['fleet_total_af']:,.0f}"] for stn, c in cases.items()},
+}), hide_index=True, width="stretch")
+ia, az = cases["Iowa"], cases["Arizona"]
+st.markdown(
+    f"**Central Iowa (lower water stress).** On-site water is about {ia['facility_onsite_mgd']:.2f} million gallons a "
+    f"day, {ia['facility_onsite_mgal'] * 1e6 / V['dmww_2023_gal']:.1%} of what Des Moines Water Works delivered in 2023 "
+    f"(about 55 million gallons a day on average, 80–85 on warm days). Its electricity is "
+    f"{ia['facility_share_of_sales']:.1%} of Iowa's retail sales, in a state where data centers already use "
+    f"{DC.STATES['Iowa']['dc_share']:.0%} of the electricity, so power is the larger local question here.\n\n"
+    f"**Phoenix area (higher water stress).** The same facility uses the same water on site, "
+    f"{az['facility_onsite_af']:,.0f} acre-feet a year, but in a basin under a declared shortage: Arizona's Colorado River "
+    f"supply is cut by {V['az_cut_2026']:,.0f} acre-feet in 2026 (about 18% of its apportionment), and Phoenix gets about "
+    f"{V['phx_colorado_share']:.0%} of its drinking water from the Colorado. Arizona's data centers as a whole use roughly "
+    f"{az['fleet_total_af']:,.0f} acre-feet a year including power plants, about {az['fleet_total_af'] / V['az_cut_2026']:.1%} "
+    f"of that one-year cut. Palo Verde, the state's nuclear plant, cools with treated wastewater, so the freshwater "
+    f"power-plant figure is {az['grid_l_kwh_fresh']:.2f} L/kWh, not {az['grid_l_kwh']:.2f}.\n\n"
+    f"**Northern Virginia (power stress).** Data centers use {DC.STATES['Virginia']['dc_share']:.0%} of Virginia's "
+    f"electricity, and the state sold about {cases['Virginia']['net_import_twh']:.0f} TWh more than it generated in 2024, "
+    "so much of the power, and the power plants' water, comes from other states.")
+st.caption("Hot, dry climates tend to raise WUE (Lei et al. 2025, §3.3), so the same design would likely use more water "
+           "on site in Phoenix than in Iowa. State fleet totals multiply EPRI's 2023 share by EIA's 2024 sales and are "
+           "approximate.")
+
 with st.expander("Every input, with its source"):
     st.dataframe(pd.DataFrame([{
         "Input": i.what, "Value": f"{i.value:,.4g}", "Unit": i.unit, "Source": i.source, "Where": i.where,

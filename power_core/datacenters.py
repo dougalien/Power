@@ -286,6 +286,121 @@ def national_summary() -> dict:
         "dc_world_share_us_twh": V["dc_world_2024"] * V["dc_us_share_world_2024"],
     }
 
+# ---------------- worked examples: three states ----------------
+# Generation mix: EPA eGRID2023 Summary Tables, Table 4 "State Resource Mix" (data year 2023).
+# Retail sales and in-state generation: EIA State Electricity Profiles 2024, Table 1.
+STATES = {
+    "Iowa": dict(mix=dict(coal=.235, oil=.001, gas=.147, nuclear=0, hydro=.014, biomass=.003, wind=.593, solar=.007),
+                 sales_mwh=54_930_422, gen_mwh=70_464_148, dc_share=V["dc_share_ia"]),
+    "Arizona": dict(mix=dict(coal=.108, oil=0, gas=.472, nuclear=.282, hydro=.054, biomass=.002, wind=.016, solar=.066),
+                    sales_mwh=90_843_288, gen_mwh=116_026_511, dc_share=V["dc_share_az"],
+                    reclaimed=("nuclear",)),  # Palo Verde cools with municipal wastewater (APS fact sheet)
+    "Virginia": dict(mix=dict(coal=.016, oil=.001, gas=.556, nuclear=.326, hydro=0, biomass=.037, wind=.001, solar=.059),
+                     sales_mwh=138_044_772, gen_mwh=102_698_615, dc_share=V["dc_share_va"]),
+}
+for _st, _d in STATES.items():
+    INPUTS.append(Input(f"egrid_{_st.lower()}", sum(_d["mix"].values()), "fraction",
+                        f"{_st} 2023 generation mix: " + ", ".join(f"{k} {v:.1%}" for k, v in _d["mix"].items() if v),
+                        "eGRID2023", "Summary Tables, Table 4 (sums to ~1; rounding)"))
+    INPUTS.append(Input(f"sales_{_st.lower()}_2024", _d["sales_mwh"] / 1e6, "TWh", f"{_st} retail sales, 2024",
+                        f"EIA_SEP_{_st}", "Table 1"))
+    INPUTS.append(Input(f"gen_{_st.lower()}_2024", _d["gen_mwh"] / 1e6, "TWh", f"{_st} net generation, 2024",
+                        f"EIA_SEP_{_st}", "Table 1"))
+
+# Plant-only water per kWh by fuel, assuming cooling towers for all thermal plants (Macknick 2012 medians, the
+# upper end for plants with once-through cooling). Oil and biomass are rare in these states; they take the coal value.
+FUEL_L_KWH = {
+    "coal": V["wf_coal_tower"] * GAL_TO_L / 1000, "oil": V["wf_coal_tower"] * GAL_TO_L / 1000,
+    "biomass": V["wf_coal_tower"] * GAL_TO_L / 1000, "gas": V["wf_ngcc_tower"] * GAL_TO_L / 1000,
+    "nuclear": V["wf_nuclear_tower"] * GAL_TO_L / 1000, "solar": V["wf_pv"] * GAL_TO_L / 1000,
+    "wind": V["wf_wind"] * GAL_TO_L / 1000, "hydro": 0.0,
+}
+
+LOCAL = [
+    Input("dmww_2023_gal", 20_052_489_000, "gal/yr", "Des Moines Water Works, water produced and distributed, 2023 "
+          "(600,000 people)", "DMWW2024", "news release"),
+    Input("dmww_avg_mgd", 55, "Mgal/d", "Des Moines Water Works, average demand (\"just under 55\")", "DMWW2024",
+          "news release"),
+    Input("dmww_summer_mgd_high", 85, "Mgal/d", "Des Moines Water Works, warm-month demand, high (80–85)", "DMWW2024",
+          "news release"),
+    Input("az_cut_2026", 512_000, "acre-ft", "Arizona's 2026 Colorado River reduction (Level 1 shortage), "
+          "\"about 18% of its annual apportionment\"", "USBR2025", "news release, 15 Aug 2025"),
+    Input("az_cut_2027", 760_000, "acre-ft", "Arizona's 2027 reduction if Lower Basin sharing agreement is implemented",
+          "USBR2026", "news release, 21 Aug 2026"),
+    Input("pv_wastewater_gal", 20e9, "gal/yr", "Palo Verde nuclear plant: \"recycles more than 20 billion gallons of "
+          "wastewater annually\" for cooling; only U.S. nuclear plant not on a body of water", "APS_PV", "fact sheet"),
+    Input("pv_gen_mwh", 32e6, "MWh/yr", "Palo Verde generation (\"more than 32 million megawatt-hours annually\")",
+          "APS_PV", "fact sheet"),
+    Input("phx_colorado_share", 0.40, "fraction", "Share of Phoenix drinking water from the Colorado River",
+          "PHX2026", "news release, 31 Jul 2026"),
+]
+INPUTS.extend(LOCAL)
+V.update({i.key: i.value for i in LOCAL})
+
+REFERENCES.update({
+    "eGRID2023": ("U.S. EPA (2025). eGRID2023 Summary Tables, Table 4: State Resource Mix.",
+                  "https://www.epa.gov/system/files/documents/2025-06/summary_tables_rev2.pdf"),
+    "EIA_SEP_Iowa": ("U.S. EIA. Iowa Electricity Profile 2024, Table 1.", "https://www.eia.gov/electricity/state/iowa/"),
+    "EIA_SEP_Arizona": ("U.S. EIA. Arizona Electricity Profile 2024, Table 1.",
+                        "https://www.eia.gov/electricity/state/arizona/"),
+    "EIA_SEP_Virginia": ("U.S. EIA. Virginia Electricity Profile 2024, Table 1.",
+                         "https://www.eia.gov/electricity/state/virginia/"),
+    "DMWW2024": ("Des Moines Water Works (2024). Des Moines Water Works Produces and Distributes Record 20 Billion "
+                 "Gallons. News release.", "https://dmww.com/news_detail_T37_R395.php"),
+    "USBR2025": ("U.S. Bureau of Reclamation (2025, Aug 15). Reclamation announces 2026 operating conditions for Lake "
+                 "Powell and Lake Mead. News release.", "https://www.usbr.gov/newsroom/news-release/5211"),
+    "USBR2026": ("U.S. Department of the Interior / Bureau of Reclamation (2026, Aug 21). Interior Department Finalizes "
+                 "Plans for 2027-2028 Colorado River Operations. News release.",
+                 "https://www.usbr.gov/newsroom/news-release/5392"),
+    "APS_PV": ("Arizona Public Service. Palo Verde Generating Station fact sheet (CS#1803070).",
+               "https://www.aps.com/-/media/APS/APSCOM-PDFs/About/Our-Company/Energy-Resources/PV_FactSheet.pdf"),
+    "PHX2026": ("City of Phoenix (2026, Jul 31). Phoenix Prepared as Federal Framework Outlines Potential Cuts to "
+                "Arizona's Colorado River Supply. News release.",
+                "https://www.phoenix.gov/newsroom/water-services-news/"
+                "phoenix-prepared-as-federal-framework-outlines-potential-cuts-to.html"),
+})
+
+AF_TO_L = ACRE_FT_TO_GAL * GAL_TO_L
+
+
+def state_grid_water(state: str, hydro: bool = False, fresh_only: bool = False) -> float:
+    """L/kWh for a state's 2023 generation mix (plant-only, cooling towers; hydro reservoirs optional).
+
+    fresh_only drops plants that cool with reclaimed wastewater (Palo Verde in Arizona)."""
+    mix = STATES[state]["mix"]
+    skip = STATES[state].get("reclaimed", ()) if fresh_only else ()
+    w = sum(share * FUEL_L_KWH[f] for f, share in mix.items() if f not in skip)
+    return w + (mix["hydro"] * V["wcf_hydro"] if hydro else 0.0)
+
+
+def state_case(state: str, avg_mw: float = 100, wue: float = 0.36, pue: float = 1.0) -> dict:
+    """One facility and the state's whole data center fleet, in one state."""
+    d = STATES[state]
+    grid = state_grid_water(state)
+    f = facility(avg_mw, wue, grid, pue)
+    fleet_kwh = d["dc_share"] * d["sales_mwh"] * 1e3      # EPRI 2023 share × EIA 2024 sales (approximate)
+    fleet_onsite_l = fleet_kwh / pue * wue
+    fleet_grid_l = fleet_kwh * grid
+    return {
+        "grid_l_kwh": grid,
+        "grid_l_kwh_hydro": state_grid_water(state, hydro=True),
+        "grid_l_kwh_fresh": state_grid_water(state, fresh_only=True),
+        "facility_grid_fresh_af": f["gwh"] * 1e6 * state_grid_water(state, fresh_only=True) / AF_TO_L,
+        "low_water_share": d["mix"]["wind"] + d["mix"]["solar"],
+        "facility_share_of_sales": f["gwh"] * 1e3 / d["sales_mwh"],
+        "facility_onsite_af": f["onsite_mgal"] * 1e6 / ACRE_FT_TO_GAL,
+        "facility_grid_af": f["grid_mgal"] * 1e6 / ACRE_FT_TO_GAL,
+        "facility_total_af": f["total_mgal"] * 1e6 / ACRE_FT_TO_GAL,
+        "facility_onsite_mgal": f["onsite_mgal"],
+        "facility_total_mgal": f["total_mgal"],
+        "facility_onsite_mgd": f["onsite_mgal"] / 365.25,
+        "fleet_twh": fleet_kwh / 1e9,
+        "fleet_onsite_af": fleet_onsite_l / AF_TO_L,
+        "fleet_grid_af": fleet_grid_l / AF_TO_L,
+        "fleet_total_af": (fleet_onsite_l + fleet_grid_l) / AF_TO_L,
+        "net_import_twh": (d["sales_mwh"] - d["gen_mwh"]) / 1e6,
+    }
+
 
 if __name__ == "__main__":
     for k, v in national_summary().items():

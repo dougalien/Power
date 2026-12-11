@@ -54,6 +54,25 @@ def test_pue_divides_onsite_water():
     assert abs(a["onsite_mgal"] / b["onsite_mgal"] - 1.5) < 1e-9
 
 
+def test_state_grid_water():
+    # Iowa: 23.5% coal × 2.60 + 14.7% gas × 0.776 + oil/biomass ≈ 0.736 L/kWh
+    assert abs(DC.state_grid_water("Iowa") - 0.736) < 0.005
+    # Arizona without Palo Verde (reclaimed water) is below the full figure by 28.2% × 2.544
+    full, fresh = DC.state_grid_water("Arizona"), DC.state_grid_water("Arizona", fresh_only=True)
+    assert abs((full - fresh) - 0.282 * 2.544) < 0.002
+
+
+def test_palo_verde_matches_macknick_nuclear_tower():
+    # 20 billion gal / 32 TWh ≈ 2.37 L/kWh, inside Macknick's 581–845 gal/MWh (2.20–3.20 L/kWh) range
+    lkwh = DC.V["pv_wastewater_gal"] * DC.GAL_TO_L / (DC.V["pv_gen_mwh"] * 1e3)
+    assert 2.20 < lkwh < 3.20
+
+
+def test_usbr_cut_implies_apportionment():
+    # 512,000 af is "about 18%" of Arizona's apportionment -> about 2.8 million af
+    assert 2.7e6 < DC.V["az_cut_2026"] / 0.18 < 2.9e6
+
+
 def test_every_input_has_a_source():
     for i in DC.INPUTS:
         assert i.where and (i.derived or i.source in DC.REFERENCES), i.key
