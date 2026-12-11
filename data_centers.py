@@ -170,14 +170,18 @@ st.markdown("The facility from step 4 (with the WUE and PUE chosen there), place
             "and northern Virginia. Each state's power plants are its 2023 in-state mix (EPA eGRID); thermal plants "
             "are assumed to use cooling towers.")
 cases = {stn: DC.state_case(stn, mw, wue, pue) for stn in DC.STATES}
+clim = DC.climate_summary(mw, wue, pue)
 st.dataframe(pd.DataFrame({
     "": ["Data centers' share of state electricity (2023)", "This facility's share of state retail sales (2024)",
          "Wind + solar share of in-state generation", "Power-plant water, L/kWh",
          "Power-plant water, freshwater only, L/kWh", "On-site water, acre-feet/yr",
-         "Total water incl. power plants, acre-feet/yr", "State's data centers, total water, acre-feet/yr (approx.)"],
+         "Total water incl. power plants, acre-feet/yr", "State's data centers, total water, acre-feet/yr (approx.)",
+         "On-site water in local golf courses (regional median)", "CO₂ from its electricity, thousand tonnes/yr"],
     **{stn: [f"{DC.STATES[stn]['dc_share']:.1%}", f"{c['facility_share_of_sales']:.2%}", f"{c['low_water_share']:.0%}",
              f"{c['grid_l_kwh']:.2f}", f"{c['grid_l_kwh_fresh']:.2f}", f"{c['facility_onsite_af']:,.0f}",
-             f"{c['facility_total_af']:,.0f}", f"{c['fleet_total_af']:,.0f}"] for stn, c in cases.items()},
+             f"{c['facility_total_af']:,.0f}", f"{c['fleet_total_af']:,.0f}",
+             f"{clim[f'fac_golf_{stn}']:.1f} ({DC.STATES[stn]['golf_region']})",
+             f"{clim[f'fac_co2_{stn}_kt']:,.0f}"] for stn, c in cases.items()},
 }), hide_index=True, width="stretch")
 ia, az = cases["Iowa"], cases["Arizona"]
 st.markdown(
@@ -200,6 +204,34 @@ st.caption("Hot, dry climates tend to raise WUE (Lei et al. 2025, §3.3), so the
            "on site in Phoenix than in Iowa. State fleet totals multiply EPRI's 2023 share by EIA's 2024 sales and are "
            "approximate.")
 
+st.header("6. Evapotranspiration, carbon and a warming climate")
+st.markdown(
+    f"**The golf-course unit depends on evapotranspiration (ET).** Turf needs irrigation to replace the water it "
+    f"evaporates and transpires, so a golf course in a hot, dry place uses far more. In 2020 the median Southwest course "
+    f"applied {V['golf_acre_sw']} acre-feet per irrigated acre, {clim['golf_sw_vs_ne_per_acre']:.1f} times the Northeast's "
+    f"{V['golf_acre_ne']} (GCSAA 2022, Table 2). That is why the facility above is worth "
+    f"{clim['fac_golf_Iowa']:.1f} local golf courses in Iowa but {clim['fac_golf_Arizona']:.1f} in Arizona. "
+    "A data center's on-site water is the same physics: evaporative cooling consumes water by evaporating it.\n\n"
+    f"**Warming raises ET.** Reference ET in the Rio Grande region rose {V['eto_rise_low_mm']}–{V['eto_rise_high_mm']} mm "
+    f"from 1980 to 2020, and temperature drove {V['eto_temp_share']:.0%} of ET trends on average (Albano et al. 2022). "
+    f"If a median Southwest course ({V['golf_irr_acres_sw']} irrigated acres) had to replace all of that, it would need "
+    f"{clim['sw_course_et_rise_af_low']:.0f}–{clim['sw_course_et_rise_af_high']:.0f} more acre-feet a year, "
+    f"{clim['sw_course_et_rise_share_low']:.0%}–{clim['sw_course_et_rise_share_high']:.0%} of its use (an upper bound). "
+    "Warmer air also pushes data center cooling toward higher WUE and PUE (Lei et al. 2025).\n\n"
+    f"**Warming shrinks supply.** Colorado River flow falls about {V['colorado_per_degC']:.1%} for each °C of warming, "
+    f"mostly through more evaporation as reflective snow disappears (Milly & Dunne 2020): {clim['colorado_loss_2c']:.0%} at 2 °C.\n\n"
+    f"**Warming strains power plants.** Warmer rivers and lower summer flows are projected to cut the summer-average capacity of U.S. "
+    f"thermoelectric plants by {V['thermo_summer_cap_low']:.1%}–{V['thermo_summer_cap_high']:.0%} in 2031–2060 "
+    "(van Vliet et al. 2012).\n\n"
+    f"**Carbon.** At the 2023 U.S. average of {V['co2_us_lb_mwh']} lb CO₂/MWh (eGRID), U.S. data centers' 176 TWh caused about "
+    f"{clim['dc_co2_mt_egrid']:.0f} million tonnes of CO₂, {clim['dc_co2_share_power']:.1%} of the power sector's 2023 "
+    f"emissions and about {clim['dc_co2_share_total']:.1%} of U.S. energy CO₂ (2025 total). The facility above would emit "
+    f"{clim['fac_co2_Virginia_kt']:,.0f}–{clim['fac_co2_Arizona_kt']:,.0f} thousand tonnes a year depending on the state; "
+    "a wind- or solar-matched supply would cut that toward zero. Those emissions add to the warming that drives the "
+    "ET and supply changes above.")
+st.caption("ET figures are for the Rio Grande region and Southwest golf; other regions saw smaller or uncertain changes. "
+           "Golf-region assignments for Iowa and Arizona are inferred; Virginia uses the U.S. median course.")
+
 with st.expander("Every input, with its source"):
     st.dataframe(pd.DataFrame([{
         "Input": i.what, "Value": f"{i.value:,.4g}", "Unit": i.unit, "Source": i.source, "Where": i.where,
@@ -208,7 +240,7 @@ with st.expander("Every input, with its source"):
 
 st.header("What this page leaves out")
 st.markdown(
-    "- **Carbon.** Emissions depend on the grid mix; this page covers electricity and water only.\n"
+    "- **Carbon beyond electricity.** Emissions from building the facility and making chips are not counted.\n"
     "- **Water stress.** The volumes are national or per-facility. Whether a volume matters depends on the local basin.\n"
     "- **Manufacturing.** Chip fabrication and building construction use water and energy not counted here.\n"
     f"- **Hydropower evaporation** is left out of the U.S. average power-plant figure. Counting it at Lei et al.'s "
