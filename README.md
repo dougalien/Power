@@ -1,6 +1,6 @@
 # Power
 
-How much land would it take to replace U.S. petroleum with solar, wind, nuclear, hydro or geothermal, assuming we use just as much energy as we do today?
+How much land would it take to replace U.S. petroleum with solar, wind, nuclear, hydro or geothermal, assuming we use just as much energy as we do today? And how much electricity and water do U.S. data centers use, next to homes, farms, power plants and golf courses?
 
 Power is a Streamlit app for students, by Dougalien Systems. Pick how much energy to replace (petroleum, all fossil fuels, or all U.S. energy), check the power density of each source, and see the land needed as a share of the Lower 48 or all 50 states.
 
@@ -25,10 +25,15 @@ Every value is editable in the app and in `power_core/data.py`, which also lists
 
 The app also shows Layton (2008)'s energy-per-cubic-meter comparison, a "work it out from a real plant" calculator, and a units-trap walkthrough showing why dividing energy use by J/m³ gives a volume rather than an area, and how to convert J/m³ to W/m² of land.
 
+## Data centers page
+
+A second page, **Data centers: power and water**, puts U.S. data center electricity (2014–2023, projected 2028) beside residential, commercial and industrial sales; shows each state's share (EPRI 2024); compares data center water consumption with irrigation, thermoelectric power plants, public supply and golf courses; and lets students size one facility, pick its cooling and the power plants that serve it, and see the water in golf-course equivalents. Every input, with its source and the table or page it comes from, is in `power_core/datacenters.py` and shown in the app.
+
 ## Check the math
 
 ```
 python tests/test_calc.py
+python tests/test_datacenters.py
 ```
 
 ## Sources
